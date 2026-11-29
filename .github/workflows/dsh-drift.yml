@@ -1,0 +1,131 @@
+name: DSH drift check
+
+on:
+  schedule:
+    # 每天 02:00 UTC / 10:00 Asia-Shanghai
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '指定上游版本（留空自动取 npm 上的最大版本）'
+        required: false
+        default: ''
+      warn_only:
+        description: '仅报告，不创建 issue、不标红'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: dsh-drift
+  cancel-in-progress: false
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Run drift probes
+        id: check
+        shell: pwsh
+        continue-on-error: true
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          $cli = @('-NoProfile', '-File', './tools/dsh-drift/check.ps1', '-Always', '-Quiet', '-GitHubOutput', '-ReportDir', "$env:RUNNER_TEMP/dsh-drift")
+          if ($env:VERSION) { $cli += @('-Version', $env:VERSION) }
+          & pwsh @cli
+          exit $LASTEXITCODE
+
+      # 探针执行失败与检测到漂移是两回事，不能静默。
+      - name: Fail on probe error
+        if: steps.check.outcome == 'failure' && steps.check.outputs.drift != 'true'
+        run: |
+          echo "::error::漂移探针执行失败（并非检测到漂移），请查看上一步日志。"
+          exit 1
+
+      # 只有出现漂移时才进入决策：同指纹（上游版本 + 漂移探针集合）已有未关闭 issue 时，
+      # 不再重复生成报告、不再重复开 issue、也不再标红。
+      - name: Decide whether to notify
+        id: decide
+        if: steps.check.outputs.drift == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FINGERPRINT: ${{ steps.check.outputs.fingerprint }}
+          WARN_ONLY: ${{ inputs.warn_only }}
+        run: |
+          if [ "$WARN_ONLY" = "true" ]; then
+            echo "should_report=true"  >> "$GITHUB_OUTPUT"
+            echo "should_fail=false"   >> "$GITHUB_OUTPUT"
+            echo "::warning::warn_only：只生成报告，不创建 issue、不标红。"
+            exit 0
+          fi
+
+          gh issue list --state open --search 'drift in:title' --limit 100 \
+            --json number,body > /tmp/drift-issues.json
+          match=$(jq -r --arg fp "$FINGERPRINT" \
+            '[.[] | select((.body // "") | contains("drift-fingerprint: " + $fp))] | .[0].number // empty' \
+            /tmp/drift-issues.json)
+
+          if [ -n "$match" ]; then
+            echo "should_report=false" >> "$GITHUB_OUTPUT"
+            echo "should_fail=false"   >> "$GITHUB_OUTPUT"
+            echo "已有同指纹的未解决 issue #$match，本次不再重复提醒。"
+            exit 0
+          fi
+
+          echo "should_report=true" >> "$GITHUB_OUTPUT"
+          echo "should_fail=true"   >> "$GITHUB_OUTPUT"
+
+      - name: Upload report
+        if: steps.decide.outputs.should_report == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dsh-drift-report
+          path: ${{ runner.temp }}/dsh-drift/*.md
+          if-no-files-found: ignore
+
+      - name: Summarize
+        if: steps.decide.outputs.should_report == 'true'
+        shell: pwsh
+        run: |
+          $report = '${{ steps.check.outputs.report }}'
+          if ($report -and (Test-Path $report)) {
+            Get-Content $report | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          }
+
+      - name: Open issue on new drift
+        if: steps.decide.outputs.should_fail == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPORT: ${{ steps.check.outputs.report }}
+          UPSTREAM: ${{ steps.check.outputs.upstream }}
+          GUIDE: ${{ steps.check.outputs.guide }}
+          FINGERPRINT: ${{ steps.check.outputs.fingerprint }}
+          DRIFT_IDS: ${{ steps.check.outputs.drift_ids }}
+        run: |
+          title="[drift] DSH ${UPSTREAM} 与手册 ${GUIDE} 不一致"
+          body=/tmp/drift-body.md
+          if [ -n "$REPORT" ] && [ -f "$REPORT" ]; then
+            cat "$REPORT" > "$body"
+          else
+            echo "检测到 DSH 上游漂移，详见本次运行日志。" > "$body"
+          fi
+          {
+            echo ""
+            echo "<!-- drift-fingerprint: ${FINGERPRINT} -->"
+            echo "<!-- drift-ids: ${DRIFT_IDS} -->"
+          } >> "$body"
+          gh issue create --title "$title" --body-file "$body"
+
+      - name: Fail on new drift
+        if: steps.decide.outputs.should_fail == 'true'
+        run: |
+          echo "::error::检测到新的 DSH 上游漂移，请查看对应 issue 与报告。"
+          exit 1

@@ -1,0 +1,52 @@
+name: repo keepalive
+
+# 目的：GitHub 会在「公开仓库连续 60 天没有仓库活动」时自动停用所有 schedule 触发。
+# 注意：定时运行本身不算活动，只有提交/PR/Issue 等才算。因此这里在长期空闲时补一个空提交，
+# 重置计时器，保证 dsh-drift.yml 的每日检查不会在第 60 天被静默停掉。
+on:
+  schedule:
+    # 11:00 Asia/Shanghai；阈值 45 天，每日检查以容忍漏跑。
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repo-keepalive
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Commit when the repository has been idle
+        env:
+          THRESHOLD_DAYS: '45'
+        run: |
+          last=$(git log -1 --format=%ct)
+          now=$(date -u +%s)
+          age=$(( (now - last) / 86400 ))
+          echo "最后一次提交：${age} 天前（阈值 ${THRESHOLD_DAYS} 天）"
+
+          if [ "$age" -lt "$THRESHOLD_DAYS" ]; then
+            echo "近期有活动，跳过空提交。"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "chore: keepalive $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]"
+          git push
+
+      - name: Re-enable message on push refusal
+        if: failure()
+        run: |
+          echo "::error::空提交推送失败。若默认分支受保护（要求 PR / 禁止 bot 推送），请在分支保护中放行 github-actions[bot]，或改为手动保活。"
+

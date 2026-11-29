@@ -1,0 +1,6 @@
+# 统一换行，避免 Windows 检出时转成 CRLF（CI 在 Linux 运行）
+* text=auto eol=lf
+*.ps1  text eol=lf
+*.yml  text eol=lf
+*.md   text eol=lf
+*.json text eol=lf

@@ -1,0 +1,218 @@
+{
+  "schema": 1,
+  "description": "DSH 隐私手册的上游漂移探针：每个探针锁定一个数据外发端点或行为事实。check.ps1 在检测到新版本时逐条核对，任何一条不符即视为漂移。",
+  "guide": {
+    "readme": "README.md",
+    "versionPattern": "DSH `([0-9][^`]+)`"
+  },
+  "package": "@deepseek-ai/dsh",
+  "probes": [
+    {
+      "id": "session-log-enabled-default",
+      "title": "会话日志上传默认开启",
+      "doc": "docs/session-data-and-feedback.md",
+      "package": "@deepseek-ai/dsh-session-log-deepseek",
+      "file": "src/index.ts",
+      "pattern": "enabled: z\\.boolean\\(\\)\\.default\\((true|false)\\)",
+      "expect": "true"
+    },
+    {
+      "id": "session-log-max-bytes",
+      "title": "单次会话日志上限 8 MiB",
+      "doc": "docs/session-data-and-feedback.md",
+      "package": "@deepseek-ai/dsh-session-log-deepseek",
+      "file": "src/index.ts",
+      "pattern": "maxBytes: z\\.number\\(\\)\\.step\\(1\\)\\.min\\(1\\)\\.default\\(([^)]+)\\)",
+      "expect": "8 * 1024 * 1024"
+    },
+    {
+      "id": "session-log-field-name",
+      "title": "请求体字段名 dsh_session_log",
+      "doc": "docs/session-data-and-feedback.md",
+      "package": "@deepseek-ai/dsh-session-log-deepseek",
+      "file": "src/index.ts",
+      "pattern": "'dsh_session_log'",
+      "expectPresent": true
+    },
+    {
+      "id": "session-log-subagent-headers",
+      "title": "子代理归属请求头仍存在",
+      "doc": "docs/search-and-request-metadata.md",
+      "package": "@deepseek-ai/dsh-session-log-deepseek",
+      "file": "src/index.ts",
+      "pattern": "x-deepseek-harness-subagent-parent-session-id",
+      "expectPresent": true
+    },
+    {
+      "id": "telemetry-mode-default",
+      "title": "遥测默认 FEEDBACK_ONLY",
+      "doc": "docs/session-data-and-feedback.md",
+      "package": "@deepseek-ai/dsh-session-telemetry-otel",
+      "file": "src/index.ts",
+      "pattern": "DEFAULT_TELEMETRY_MODE = SessionTelemetryMode\\.(\\w+)",
+      "expect": "FEEDBACK_ONLY"
+    },
+    {
+      "id": "telemetry-collector-endpoint",
+      "title": "遥测 collector 端点",
+      "doc": "docs/session-data-and-feedback.md",
+      "package": "@deepseek-ai/dsh-base",
+      "file": "cordis.patch.yml",
+      "pattern": "https://dsh-otel-collector\\.deepseeksvc\\.com/v1/logs",
+      "expectPresent": true
+    },
+    {
+      "id": "telemetry-feedback-triggers",
+      "title": "反馈事件触发上传",
+      "doc": "docs/session-data-and-feedback.md",
+      "package": "@deepseek-ai/dsh-session-telemetry-otel",
+      "file": "src/index.ts",
+      "pattern": "'feedback/record'",
+      "expectPresent": true
+    },
+    {
+      "id": "product-analytics-enabled-default",
+      "title": "桌面产品分析默认开启",
+      "doc": "docs/product-analytics.md",
+      "package": "@deepseek-ai/dsh-client-product-analytics",
+      "file": "src/index.ts",
+      "pattern": "enabled: z\\.boolean\\(\\)\\.default\\((true|false)\\)\\.volatile\\(\\)",
+      "expect": "true"
+    },
+    {
+      "id": "product-analytics-install-input",
+      "title": "插件安装输入串作为事件属性",
+      "doc": "docs/product-analytics.md",
+      "package": "@deepseek-ai/dsh-client-product-analytics",
+      "file": "src/events.ts",
+      "pattern": "(?s)plugin_install_click: \\{[^}]*input_value",
+      "expectPresent": true
+    },
+    {
+      "id": "product-telemetry-endpoint",
+      "title": "产品分析 OTLP 端点",
+      "doc": "docs/product-analytics.md",
+      "package": "@deepseek-ai/dsh-host-product-telemetry-otel",
+      "file": "src/index.ts",
+      "pattern": "https://dsh-otel-collector\\.deepseeksvc\\.com[^'\"]*",
+      "expectPresent": true
+    },
+    {
+      "id": "search-original-question-default",
+      "title": "搜索默认附带原始提问",
+      "doc": "docs/search-and-request-metadata.md",
+      "package": "@deepseek-ai/dsh-web-deepseek-api",
+      "file": "src/index.ts",
+      "pattern": "sendOriginalQuestion: z\\.boolean\\(\\)\\.default\\((true|false)\\)",
+      "expect": "true"
+    },
+    {
+      "id": "search-original-question-limit",
+      "title": "原始提问截断 128 字",
+      "doc": "docs/search-and-request-metadata.md",
+      "package": "@deepseek-ai/dsh-web-deepseek-api",
+      "file": "src/search.ts",
+      "pattern": "ORIGINAL_QUESTION_MAX_CHARS = (\\d+)",
+      "expect": "128"
+    },
+    {
+      "id": "model-request-user-header",
+      "title": "模型请求携带匿名 id 头",
+      "doc": "docs/search-and-request-metadata.md",
+      "package": "@deepseek-ai/dsh-llm-deepseek",
+      "file": "src/adapter.ts",
+      "pattern": "x-deepseek-harness-user-id",
+      "expectPresent": true
+    },
+    {
+      "id": "model-request-session-header",
+      "title": "模型请求携带 session-id 头",
+      "doc": "docs/search-and-request-metadata.md",
+      "package": "@deepseek-ai/dsh-llm-deepseek",
+      "file": "src/adapter.ts",
+      "pattern": "x-deepseek-harness-session-id",
+      "expectPresent": true
+    },
+    {
+      "id": "user-agent-version",
+      "title": "user-agent 仍由 attribution 提供",
+      "doc": "docs/search-and-request-metadata.md",
+      "package": "@deepseek-ai/dsh-llm",
+      "file": "src/attribution.ts",
+      "pattern": "'user-agent'",
+      "expectPresent": true
+    },
+    {
+      "id": "anonymous-id-file",
+      "title": "匿名 id 文件仍为 .anonymous-user-id",
+      "doc": "docs/search-and-request-metadata.md",
+      "package": "@deepseek-ai/dsh-anonymous-user-id",
+      "file": "src/index.ts",
+      "pattern": "\\.anonymous-user-id",
+      "expectPresent": true
+    },
+    {
+      "id": "inventory-field",
+      "title": "插件清单字段 dsh_plugin_packages",
+      "doc": "docs/search-and-request-metadata.md",
+      "package": "@deepseek-ai/dsh-plugin-package-inventory-deepseek",
+      "file": "src/index.ts",
+      "pattern": "'dsh_plugin_packages'",
+      "expectPresent": true
+    },
+    {
+      "id": "inventory-enabled-default",
+      "title": "插件清单默认开启",
+      "doc": "docs/search-and-request-metadata.md",
+      "package": "@deepseek-ai/dsh-plugin-package-inventory-deepseek",
+      "file": "src/index.ts",
+      "pattern": "enabled: z\\.boolean\\(\\)\\.default\\((true|false)\\)",
+      "expect": "true"
+    },
+    {
+      "id": "persistence-no-enabled",
+      "title": "本地会话落盘仍无 enabled 字段",
+      "doc": "docs/account-updates-and-local-storage.md",
+      "package": "@deepseek-ai/dsh-session-persistence-jsonl",
+      "file": "src/index.ts",
+      "pattern": "(?m)^\\s*enabled\\s*:",
+      "expectAbsent": true
+    },
+    {
+      "id": "account-device-id",
+      "title": "登录仍发送 device_id",
+      "doc": "docs/account-updates-and-local-storage.md",
+      "package": "@deepseek-ai/dsh-deepseek-account",
+      "file": "src/index.ts",
+      "pattern": "device_id",
+      "expectPresent": true
+    },
+    {
+      "id": "telemetry-optout-row",
+      "title": "DSH_TELEMETRY_DISABLED 作用行未变",
+      "doc": "docs/session-data-and-feedback.md",
+      "package": "@deepseek-ai/dsh-app-boot",
+      "file": "src/profile-context.ts",
+      "pattern": "TELEMETRY_ROW_ID = '([^']+)'",
+      "expect": "session-telemetry-otel"
+    },
+    {
+      "id": "feedback-events",
+      "title": "反馈事件类型仍存在",
+      "doc": "docs/session-data-and-feedback.md",
+      "package": "@deepseek-ai/dsh-message-feedback",
+      "file": "src/index.ts",
+      "pattern": "'feedback/message-put'",
+      "expectPresent": true
+    },
+    {
+      "id": "ui-namespace",
+      "title": "设置页开关命名空间",
+      "doc": "docs/session-data-and-feedback.md",
+      "package": "@deepseek-ai/dsh-client-ui-settings-session-log",
+      "file": "src/client/index.ts",
+      "pattern": "'session-log-deepseek'",
+      "expectPresent": true
+    }
+  ]
+}
