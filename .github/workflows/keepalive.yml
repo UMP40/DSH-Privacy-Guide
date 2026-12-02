@@ -5,8 +5,8 @@ name: repo keepalive
 # 重置计时器，保证 dsh-drift.yml 的每日检查不会在第 60 天被静默停掉。
 on:
   schedule:
-    # 11:00 Asia/Shanghai；阈值 45 天，每日检查以容忍漏跑。
-    - cron: '0 3 * * *'
+    # 周一 11:00 Asia/Shanghai；阈值 35 天，每周检查，可容忍 3 次漏跑。
+    - cron: '0 3 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
 
       - name: Commit when the repository has been idle
         env:
-          THRESHOLD_DAYS: '45'
+          THRESHOLD_DAYS: '35'
         run: |
           last=$(git log -1 --format=%ct)
           now=$(date -u +%s)
